@@ -1,0 +1,104 @@
+[1mdiff --git a/Jenkinsfile b/Jenkinsfile[m
+[1mindex e656c7f..2547fa6 100644[m
+[1m--- a/Jenkinsfile[m
+[1m+++ b/Jenkinsfile[m
+[36m@@ -8,15 +8,17 @@[m [mpipeline {[m
+                 checkout scm[m
+             }[m
+         }[m
+[31m-    stage('EC2 Connection Test') {[m
+[31m-        steps {[m
+[31m-            sshagent(credentials: ['ec2-deploy-key']) {[m
+[31m-                bat '''[m
+[31m-                ssh -o StrictHostKeyChecking=no ec2-user@51.21.224.44 "echo EC2-JENKINS-SSH-OK"[m
+[31m-                '''[m
+[32m+[m
+[32m+[m[32m        stage('EC2 Connection Test') {[m
+[32m+[m[32m            steps {[m
+[32m+[m[32m                sshagent(credentials: ['ec2-deploy-key']) {[m
+[32m+[m[32m                    bat '''[m
+[32m+[m[32m                    ssh -o StrictHostKeyChecking=no ec2-user@51.21.224.44 "echo EC2-JENKINS-SSH-OK"[m
+[32m+[m[32m                    '''[m
+[32m+[m[32m                }[m
+             }[m
+         }[m
+[31m-    }[m
+[32m+[m
+         stage('Install Dependencies') {[m
+             steps {[m
+                 bat 'cd services\\auth-service && npm install'[m
+[36m@@ -48,48 +50,51 @@[m [mpipeline {[m
+             }[m
+         }[m
+ [m
+[31m-        stage('Docker Build') {[m
+[31m-            steps {[m
+[31m-                bat 'docker compose build'[m
+[31m-            }[m
+[31m-        }[m
+[31m-[m
+[31m-        stage('Docker Deploy') {[m
+[32m+[m[32m        stage('Deploy to AWS EC2') {[m
+             steps {[m
+[31m-                bat '''[m
+[31m-                docker compose down --remove-orphans[m
+[31m-                docker compose up -d[m
+[31m-                '''[m
+[32m+[m[32m                sshagent(credentials: ['ec2-deploy-key']) {[m
+[32m+[m[32m                    bat '''[m
+[32m+[m[32m                    ssh -o StrictHostKeyChecking=no ec2-user@51.21.224.44 "cd /home/ec2-user/student-management && git pull origin master && docker compose build && docker compose up -d"[m
+[32m+[m[32m                    '''[m
+[32m+[m[32m                }[m
+             }[m
+         }[m
+ [m
+         stage('Health Check') {[m
+             steps {[m
+[31m-                bat 'curl.exe -f http://localhost:3101'[m
+[31m-                bat 'curl.exe -f http://localhost:4101/health'[m
+[31m-                bat 'curl.exe -f http://localhost:4102/health'[m
+[31m-                bat 'curl.exe -f http://localhost:4103/health'[m
+[32m+[m[32m                sshagent(credentials: ['ec2-deploy-key']) {[m
+[32m+[m[32m                    bat '''[m
+[32m+[m[32m                    ssh -o StrictHostKeyChecking=no ec2-user@51.21.224.44 "cd /home/ec2-user/student-management && docker compose ps && curl -f http://localhost:4201/health && curl -f http://localhost:4202/health && curl -f http://localhost:4203/health"[m
+[32m+[m[32m                    '''[m
+[32m+[m[32m                }[m
+             }[m
+         }[m
+ [m
+         stage('Monitoring & Logs') {[m
+             steps {[m
+[31m-                bat 'docker compose ps'[m
+[31m-                bat 'docker compose logs --tail=30'[m
+[32m+[m[32m                sshagent(credentials: ['ec2-deploy-key']) {[m
+[32m+[m[32m                    bat '''[m
+[32m+[m[32m                    ssh -o StrictHostKeyChecking=no ec2-user@51.21.224.44 "cd /home/ec2-user/student-management && docker compose ps && docker compose logs --tail=30"[m
+[32m+[m[32m                    '''[m
+[32m+[m[32m                }[m
+             }[m
+         }[m
+     }[m
+ [m
+     post {[m
+[32m+[m
+         success {[m
+             echo 'CI/CD pipeline completed successfully!'[m
+         }[m
+ [m
+         failure {[m
+[31m-            echo 'Deployment failed. Cleaning up failed deployment...'[m
+[31m-            bat '''[m
+[31m-            docker compose down --remove-orphans[m
+[31m-            '''[m
+[32m+[m[32m            echo 'Deployment failed. Starting rollback on AWS EC2...'[m
+[32m+[m
+[32m+[m[32m            sshagent(credentials: ['ec2-deploy-key']) {[m
+[32m+[m[32m                bat '''[m
+[32m+[m[32m                ssh -o StrictHostKeyChecking=no ec2-user@51.21.224.44 "cd /home/ec2-user/student-management && docker compose down --remove-orphans && docker compose up -d"[m
+[32m+[m[32m                '''[m
+[32m+[m[32m            }[m
+         }[m
+     }[m
+[31m-}[m
+[32m+[m[32m}[m
+\ No newline at end of file[m
